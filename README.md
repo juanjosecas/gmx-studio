@@ -16,19 +16,19 @@ También podés ejecutar `npm run build` y abrir `dist/index.html` en el navegad
 3. Para cada entrada, escribí la ruta de un archivo existente o elegí una salida de un paso anterior. Revisá los enlaces si cambiás de rama. Guardá el JSON para recuperar la configuración.
 4. Revisá el Bash y descargá el alcance que necesitás. Ejecutalo en tu estación de trabajo con Bash.
 
-| Módulo | Comandos | Archivos que podés enlazar |
-| --- | --- | --- |
-| Parametrizar o importar | `pdb2gmx` o registrar archivos existentes | Coordenadas y TOP. La importación comprueba que ambos archivos existan al ejecutar el script. |
-| Caja y solvente | `editconf`, `solvate` | GRO con caja o solvatado y, al solvatar con copia, TOP actualizado. |
-| Iones | `grompp`, `genion` | TPR para iones y, tras insertarlos, GRO y TOP ionizados. |
-| Minimización, NVT, NPT y producción | `grompp`, `mdrun` | TPR, MDP procesado y archivos de corrida configurados. |
-| Continuación | `mdrun` o `convert-tpr` + `mdrun` | TPR extendido y archivos de corrida configurados. |
-| Procesado y análisis | `trjconv`, `rms`, `rmsf`, `energy` | Trayectoria procesada o archivos XVG. |
+| Módulo                               | Comandos                                    | Archivos que podés enlazar                                                                    |
+| ------------------------------------- | ------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| Parametrizar o importar               | `pdb2gmx` o registrar archivos existentes | Coordenadas y TOP. La importación comprueba que ambos archivos existan al ejecutar el script. |
+| Caja y solvente                       | `editconf`, `solvate`                   | GRO con caja o solvatado y, al solvatar con copia, TOP actualizado.                            |
+| Iones                                 | `grompp`, `genion`                      | TPR para iones y, tras insertarlos, GRO y TOP ionizados.                                       |
+| Minimización, NVT, NPT y producción | `grompp`, `mdrun`                       | TPR, MDP procesado y archivos de corrida configurados.                                         |
+| Continuación                         | `mdrun` o `convert-tpr` + `mdrun`     | TPR extendido y archivos de corrida configurados.                                              |
+| Procesado y análisis                 | `trjconv`, `rms`, `rmsf`, `energy`  | Trayectoria procesada o archivos XVG.                                                          |
 
-| Exportación | Contenido |
-| --- | --- |
-| **Protocolo completo** | Ejecuta todos los pasos en el orden del proyecto. |
-| **Módulo seleccionado** | Ejecuta los comandos que pertenecen al módulo. Comprueba que las salidas enlazadas de otros módulos ya existan. |
+| Exportación                     | Contenido                                                                                                                             |
+| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| **Protocolo completo**     | Ejecuta todos los pasos en el orden del proyecto.                                                                                     |
+| **Módulo seleccionado**   | Ejecuta los comandos que pertenecen al módulo. Comprueba que las salidas enlazadas de otros módulos ya existan.                     |
 | **Módulo y dependencias** | Añade los productores de los archivos enlazados y sus dependencias transitivas. Las rutas manuales se tratan como entradas externas. |
 
 **Cargar ejemplo → Preparación y simulación** arma una cadena desde un PDB hasta producción. Usa nombres ilustrativos para el PDB y los MDP de iones, minimización, NVT, NPT y producción. Aportá esos archivos y revisá el campo de fuerza, las restricciones, la generación de velocidades y los parámetros de continuación para tu sistema.
