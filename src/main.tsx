@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState, type ChangeEvent } from 'react';
 import { createRoot } from 'react-dom/client';
 import { compile } from './compiler.ts';
-import { getModule, modules } from './modules/index.ts';
+import { getModule } from './modules/index.ts';
 import type { Field } from './modules/types.ts';
 import { applyInputTopology, newProject, newStep, readProject, type Project, type Step } from './project.ts';
 import { addProtocol, protocols, simulationExample, type ExportScope } from './protocol.ts';
+import { Ribbon, scopeOptions, sectionForStep, type Section } from './ribbon.tsx';
 import './style.css';
 
 const storageKey = 'gromacs-script-studio-v1';
@@ -87,11 +88,15 @@ function StepField({ field, step, previous, update }: {
 function App() {
   const [project, setProject] = useState(initialProject);
   const [activeId, setActiveId] = useState(() => project.steps[0]?.id ?? '');
+  const [section, setSection] = useState<Section>(() => project.steps[0] ? sectionForStep(project.steps[0]) : 'prepare');
   const [scope, setScope] = useState<ExportScope>('all');
   const [status, setStatus] = useState('');
   const [storageFailed, setStorageFailed] = useState(false);
   const importer = useRef<HTMLInputElement>(null);
   const preview = useRef<HTMLPreElement>(null);
+  const stepList = useRef<HTMLOListElement>(null);
+  const selectedStep = useRef<HTMLButtonElement>(null);
+  const lastSteps = useRef<Partial<Record<Section, string>>>({});
   const activeIndex = project.steps.findIndex(step => step.id === activeId);
   const active = project.steps[activeIndex];
   const module = active && getModule(active.moduleId);
@@ -110,10 +115,22 @@ function App() {
     }
   }, [project]);
 
+  useEffect(() => {
+    const list = stepList.current;
+    const selected = selectedStep.current;
+    if (!list || !selected) return;
+    const viewport = list.getBoundingClientRect();
+    const bounds = selected.getBoundingClientRect();
+    if (bounds.top < viewport.top) list.scrollTop += bounds.top - viewport.top - 3;
+    if (bounds.bottom > viewport.bottom) list.scrollTop += bounds.bottom - viewport.bottom + 3;
+  }, [activeId, activeIndex]);
+
   const openProject = (next: Project) => {
+    lastSteps.current = {};
     setProject(next);
     setActiveId(next.steps[0]?.id ?? '');
     setScope('all');
+    setSection(next.steps[0] ? sectionForStep(next.steps[0]) : 'prepare');
   };
 
   async function importProject(event: ChangeEvent<HTMLInputElement>) {
@@ -129,10 +146,24 @@ function App() {
     }
   }
 
+  function selectSection(next: Section) {
+    setSection(next);
+    if (active) lastSteps.current[sectionForStep(active)] = active.id;
+    if (next === 'project' || next === 'export' || (active && sectionForStep(active) === next)) return;
+    const remembered = project.steps.find(step => step.id === lastSteps.current[next]);
+    const step = remembered ?? project.steps.find(item => sectionForStep(item) === next);
+    if (step) setActiveId(step.id);
+  }
+
+  function selectStep(step: Step) {
+    setActiveId(step.id);
+    if (section !== 'export') setSection(sectionForStep(step));
+  }
+
   function add(moduleId: string) {
     const step = newStep(getModule(moduleId)!, project.steps);
     setProject({ ...project, steps: [...project.steps, step] });
-    setActiveId(step.id);
+    selectStep(step);
   }
 
   function addBlock(protocolId: string) {
@@ -140,7 +171,7 @@ function App() {
     if (!protocol) return;
     const steps = addProtocol(project, protocol);
     setProject({ ...project, steps: [...project.steps, ...steps] });
-    setActiveId(steps[0].id);
+    selectStep(steps[0]);
   }
 
   function move(offset: number) {
@@ -152,8 +183,12 @@ function App() {
   function remove() {
     const steps = project.steps.filter(step => step.id !== activeId);
     setProject({ ...project, steps });
-    setActiveId(steps[Math.min(activeIndex, steps.length - 1)]?.id ?? '');
-    if (!steps.length) setScope('all');
+    const next = steps[Math.min(activeIndex, steps.length - 1)];
+    if (next) selectStep(next);
+    else {
+      setActiveId('');
+      setScope('all');
+    }
   }
 
   async function copy() {
@@ -182,35 +217,27 @@ function App() {
   }
 
   return <>
-    <header className="masthead">
-      <div className="brand"><span className="brand-icon" aria-hidden="true">›_</span><div><h1>GROMACS <span>Script Studio</span></h1><p>Constructor de flujos Bash</p></div></div>
-      <div className="toolbar">
-        <button className="plain" onClick={() => loadExample('empty')}>Nuevo</button>
-        <label className="example-picker">
-          <select aria-label="Cargar ejemplo" value="" onChange={event => {
-            const option = event.target.value;
-            if (option === 'solvation' || option === 'ions' || option === 'simulation') loadExample(option);
-          }}>
-            <option value="" disabled>Cargar ejemplo</option>
-            <option value="solvation">Proteína y caja solvatada</option>
-            <option value="ions">Preparación con iones</option>
-            <option value="simulation">Preparación y simulación</option>
-          </select>
-        </label>
-        <button onClick={() => importer.current?.click()}>Abrir proyecto</button>
-        <button onClick={() => { download('proyecto-gromacs.json', JSON.stringify(project, null, 2) + '\n'); setStatus('Proyecto exportado.'); }}>Guardar proyecto</button>
-        <input ref={importer} type="file" accept=".json,application/json" hidden onChange={importProject} />
+    <header className="workspace-header">
+      <div className="masthead">
+        <div className="brand"><span className="brand-icon" aria-hidden="true">›_</span><h1>GMX <span>Studio</span></h1></div>
       </div>
+      <Ribbon section={section} select={selectSection} loadExample={loadExample}
+        open={() => importer.current?.click()}
+        save={() => { download('proyecto-gromacs.json', JSON.stringify(project, null, 2) + '\n'); setStatus('Proyecto exportado.'); }}
+        addBlock={addBlock} addCommand={add} scope={scope} setScope={setScope}
+        hasStep={Boolean(active)} canExport={Boolean(compiled.script)} copy={copy}
+        download={() => { download(filename, compiled.script); setStatus('Script exportado.'); }} />
+      <input ref={importer} type="file" accept=".json,application/json" hidden onChange={importProject} />
     </header>
     <main className="workspace">
-      <aside className="sidebar" aria-label="Flujo y catálogo">
+      <aside className="sidebar" aria-label="Pasos del protocolo">
         <section>
-          <h2>Flujo <span className="count">{project.steps.length}</span></h2>
+          <h2>Protocolo <span className="count">{project.steps.length}</span></h2>
           {project.steps.length === 0 && <p className="muted">Agregá un módulo o comando.</p>}
-          <ol className="steps">
+          <ol ref={stepList} className="steps">
             {project.steps.map((step, index) => <li key={step.id}>
               {step.block && (project.steps[index - 1]?.block?.id !== step.block.id) && <div className="block-label">{step.block.label}</div>}
-              <button className={'step ' + (activeId === step.id ? 'active' : '')} aria-current={activeId === step.id ? 'step' : undefined} onClick={() => setActiveId(step.id)}>
+              <button className={'step ' + (activeId === step.id ? 'active' : '')} aria-current={activeId === step.id ? 'step' : undefined} ref={activeId === step.id ? selectedStep : undefined} onClick={() => selectStep(step)}>
                 <span className="ordinal">{index + 1}</span>
                 <span><strong>{getModule(step.moduleId)?.title}</strong><code>{step.moduleId}</code></span>
                 {full.issues.some(issue => issue.stepId === step.id) && <span className="issue-dot" title="Revisar parámetros" aria-label="Revisar parámetros" />}
@@ -218,23 +245,10 @@ function App() {
             </li>)}
           </ol>
         </section>
-        <section className="catalog">
-          <h2>Agregar al flujo</h2>
-          <select aria-label="Agregar módulo de protocolo" className="protocol-picker" value="" onChange={event => addBlock(event.target.value)}>
-            <option value="" disabled>Módulo de protocolo</option>
-            {protocols.map(protocol => <option key={protocol.id} value={protocol.id}>{protocol.title}</option>)}
-          </select>
-          <details className="command-list">
-          <summary>Comandos individuales</summary>
-          {modules.map(module => <button key={module.id} onClick={() => add(module.id)}>
-            <span>{module.title}<code>{module.id}</code></span><span className="plus" aria-hidden="true">+</span>
-          </button>)}
-          </details>
-        </section>
       </aside>
       <section className="editor" aria-label="Configuración del flujo">
-        <details className="settings">
-          <summary>Configuración del script</summary>
+        {section === 'project' && <section className="settings" aria-labelledby="settings-heading">
+          <h2 id="settings-heading">Configuración del script</h2>
           <div className="fields">
             {([
               ['executable', 'Ejecutable de GROMACS', 'gmx'],
@@ -246,7 +260,7 @@ function App() {
             </div>)}
             <small>Las rutas relativas se resuelven en el directorio de trabajo. Si lo dejás vacío, se usa el directorio desde el que llamás a Bash.</small>
           </div>
-        </details>
+        </section>}
         {active && module ? <article className="form-card">
           <header className="form-heading">
             <div><code>{module.imports ? 'Archivos de entrada' : 'gmx ' + module.id}</code><h2>{module.title}</h2>{active.block && <small>{active.block.label}</small>}</div>
@@ -263,21 +277,17 @@ function App() {
             }} />)}
           </div>
           {activeIssues.length > 0 && <ul className="errors">{activeIssues.map(issue => <li key={issue.message}>{issue.message}</li>)}</ul>}
-        </article> : <p className="empty">Seleccioná un comando del catálogo para empezar.</p>}
+        </article> : <p className="empty">Elegí una sección en la barra superior para agregar pasos al protocolo.</p>}
       </section>
       <section className="output" aria-label="Vista previa y exportación">
         <div className="output-heading">
           <div><h2>Script Bash</h2><span className="muted">{filename}</span></div>
-          <button disabled={!compiled.script} onClick={copy}>Copiar</button>
+          {section !== 'export' && <button className="preview-export" onClick={() => {
+            selectSection('export');
+            document.getElementById('tab-export')?.focus();
+          }}>Exportar</button>}
         </div>
-        <div className="scope-picker">
-          <label htmlFor="scope">Exportar</label>
-          <select id="scope" value={scope} onChange={event => setScope(event.target.value as ExportScope)}>
-            <option value="all">Protocolo completo</option>
-            <option value="module" disabled={!active}>Módulo seleccionado</option>
-            <option value="branch" disabled={!active}>Módulo y dependencias</option>
-          </select>
-        </div>
+        <p className="output-scope">{scopeOptions.find(([value]) => value === scope)?.[1]}</p>
         <pre ref={preview} tabIndex={0} aria-label="Vista previa Bash">
           {compiled.preview.split('\n').map((line, index, lines) => <span className={line.startsWith('#') ? 'comment' : ''} key={index}>{line}{index < lines.length - 1 && '\n'}</span>)}
         </pre>
@@ -285,10 +295,7 @@ function App() {
           {projectIssues.length > 0 && <ul className="errors">{projectIssues.map(issue => <li key={issue.message}>{issue.message}</li>)}</ul>}
           {scope === 'module' && <p>Las entradas enlazadas a otros módulos tienen que existir al ejecutar este script.</p>}
           {blockedSteps.size > 0 && <p>Revisá los pasos {project.steps.flatMap((step, index) => blockedSteps.has(step.id) ? [index + 1] : []).join(', ')}.</p>}
-          <div className="export-row">
-            <span className={compiled.script ? 'ready' : 'muted'}>{compiled.script ? 'Listo para exportar' : 'Revisá los parámetros del flujo'}</span>
-            <button className="primary" disabled={!compiled.script} onClick={() => { download(filename, compiled.script); setStatus('Script exportado.'); }}>Descargar .sh</button>
-          </div>
+          <span className={compiled.script ? 'ready' : 'muted'}>{compiled.script ? 'Listo para exportar' : 'Revisá los parámetros del flujo'}</span>
           <p>Para correrlo en tu terminal, usá <code>bash {filename}</code>.</p>
         </div>
       </section>
