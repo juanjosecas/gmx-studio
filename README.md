@@ -9,6 +9,14 @@ npm run dev
 
 También podés ejecutar `npm run build` y abrir `dist/index.html` en el navegador. El HTML generado funciona sin servidor ni conexión.
 
+## Inspeccionar estructuras e índices
+
+En **Estructuras → Cargar PDB** podés abrir varios archivos locales y cambiar de PDB o de modelo. Seleccioná una cadena o un residuo para ver sus posiciones, seriales y átomos y resaltarlos en el visor. La vista muestra coordenadas a partir de registros PDB sin inferir enlaces ni moléculas. El conteo incluye los registros HETATM y AltLoc y considera los segmentos delimitados por TER.
+
+**Cargar índice NDX** lista los grupos, sus rangos y los números repetidos. Cuando el PDB tiene el mismo orden de átomos que el archivo usado para crear el índice, activá el mapeo para resaltar el grupo. Se indican las posiciones que exceden el número de registros del modelo. La posición usada por la interfaz es ordinal y comienza en 1. Puede diferir del serial PDB y cambiar al ejecutar `pdb2gmx` o cualquier otra operación que agregue, descarte o reordene átomos.
+
+El navegador lee los archivos localmente. Las estructuras y el índice quedan en la sesión y se cargan de nuevo al reabrir o recargar la aplicación.
+
 ## Cómo armar un protocolo
 
 1. En **Proyecto → Configuración del script**, indicá el ejecutable (`gmx`, `gmx_mpi` o una ruta), el directorio de trabajo y, si lo necesitás, `GMXLIB`. Las rutas relativas se resuelven en ese directorio.

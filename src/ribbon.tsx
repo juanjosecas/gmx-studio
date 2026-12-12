@@ -5,6 +5,7 @@ import type { Step } from './project.ts';
 
 const tabs = [
   { id: 'project', label: 'Proyecto' },
+  { id: 'structures', label: 'Estructuras' },
   { id: 'prepare', label: 'Preparación' },
   { id: 'simulate', label: 'Simulación' },
   { id: 'analyze', label: 'Análisis' },
@@ -65,7 +66,7 @@ function AddAction({ label, onClick }: { label: string; onClick: () => void }) {
 }
 
 export function Ribbon({ section, select, loadExample, open, save, addBlock, addCommand, scope, setScope,
-  hasStep, canExport, copy, download }: {
+  hasStep, canExport, copy, download, openPdb, openIndex }: {
   section: Section;
   select: (section: Section) => void;
   loadExample: (example: Example) => void;
@@ -79,6 +80,8 @@ export function Ribbon({ section, select, loadExample, open, save, addBlock, add
   canExport: boolean;
   copy: () => void;
   download: () => void;
+  openPdb: () => void;
+  openIndex: () => void;
 }) {
   function navigate(event: KeyboardEvent, index: number) {
     const offsets = { ArrowLeft: -1, ArrowRight: 1, Home: -index, End: tabs.length - 1 - index };
@@ -90,7 +93,7 @@ export function Ribbon({ section, select, loadExample, open, save, addBlock, add
     document.getElementById('tab-' + next)?.focus();
   }
 
-  const activeCatalog = section === 'project' || section === 'export' ? null : catalog[section];
+  const activeCatalog = section === 'prepare' || section === 'simulate' || section === 'analyze' ? catalog[section] : null;
 
   return <div className="ribbon">
     <div className="ribbon-tabs" role="tablist" aria-label="Secciones">
@@ -116,6 +119,10 @@ export function Ribbon({ section, select, loadExample, open, save, addBlock, add
             </select>
           </Group>
         </>}
+        {id === 'structures' && <Group label="Archivos de estructura">
+          <button onClick={openPdb}>Cargar PDB</button>
+          <button onClick={openIndex}>Cargar índice NDX</button>
+        </Group>}
         {activeCatalog && <>
           {activeCatalog.groups.map(group => <Group key={group.label} label={group.label}>
             {group.actions.map(([protocol, label]) => <AddAction key={protocol} label={label} onClick={() => addBlock(protocol)} />)}

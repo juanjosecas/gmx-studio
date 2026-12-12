@@ -199,7 +199,7 @@ small { display: block; color: var(--muted); line-height: 1.4; }
   .steps { max-height: 220px; }
 }
 @media (max-width: 520px) {
-  .ribbon-tabs { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 0; padding-inline: 6px; }
+  .ribbon-tabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0; padding-inline: 6px; }
   .ribbon-tabs button { padding-inline: 1px; font-size: clamp(10px, 2.9vw, 12px); }
   .ribbon-panel { flex-wrap: wrap; gap: 8px; }
   .ribbon-group { flex: 0 1 auto; max-width: 100%; padding-right: 8px; }

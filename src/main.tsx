@@ -6,6 +6,7 @@ import type { Field } from './modules/types.ts';
 import { applyInputTopology, newProject, newStep, readProject, type Project, type Step } from './project.ts';
 import { addProtocol, protocols, simulationExample, type ExportScope } from './protocol.ts';
 import { Ribbon, scopeOptions, sectionForStep, type Section } from './ribbon.tsx';
+import { Inspector } from './structures/Inspector.tsx';
 import './style.css';
 
 const storageKey = 'gromacs-script-studio-v1';
@@ -93,6 +94,8 @@ function App() {
   const [status, setStatus] = useState('');
   const [storageFailed, setStorageFailed] = useState(false);
   const importer = useRef<HTMLInputElement>(null);
+  const pdbInput = useRef<HTMLInputElement>(null);
+  const indexInput = useRef<HTMLInputElement>(null);
   const preview = useRef<HTMLPreElement>(null);
   const stepList = useRef<HTMLOListElement>(null);
   const selectedStep = useRef<HTMLButtonElement>(null);
@@ -149,7 +152,7 @@ function App() {
   function selectSection(next: Section) {
     setSection(next);
     if (active) lastSteps.current[sectionForStep(active)] = active.id;
-    if (next === 'project' || next === 'export' || (active && sectionForStep(active) === next)) return;
+    if (next === 'project' || next === 'export' || next === 'structures' || (active && sectionForStep(active) === next)) return;
     const remembered = project.steps.find(step => step.id === lastSteps.current[next]);
     const step = remembered ?? project.steps.find(item => sectionForStep(item) === next);
     if (step) setActiveId(step.id);
@@ -226,10 +229,12 @@ function App() {
         save={() => { download('proyecto-gromacs.json', JSON.stringify(project, null, 2) + '\n'); setStatus('Proyecto exportado.'); }}
         addBlock={addBlock} addCommand={add} scope={scope} setScope={setScope}
         hasStep={Boolean(active)} canExport={Boolean(compiled.script)} copy={copy}
+        openPdb={() => pdbInput.current?.click()} openIndex={() => indexInput.current?.click()}
         download={() => { download(filename, compiled.script); setStatus('Script exportado.'); }} />
       <input ref={importer} type="file" accept=".json,application/json" hidden onChange={importProject} />
     </header>
-    <main className="workspace">
+    <Inspector visible={section === 'structures'} pdbInput={pdbInput} indexInput={indexInput} />
+    <main className="workspace" hidden={section === 'structures'}>
       <aside className="sidebar" aria-label="Pasos del protocolo">
         <section>
           <h2>Protocolo <span className="count">{project.steps.length}</span></h2>
@@ -300,7 +305,7 @@ function App() {
         </div>
       </section>
     </main>
-    <footer className="footer" aria-live="polite">{status || (storageFailed ? 'Guardá el proyecto como JSON para conservarlo.' : '')}</footer>
+    <footer className="footer" aria-live="polite" hidden={section === 'structures'}>{status || (storageFailed ? 'Guardá el proyecto como JSON para conservarlo.' : '')}</footer>
   </>;
 }
 
