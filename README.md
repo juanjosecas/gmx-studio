@@ -11,10 +11,10 @@ También podés ejecutar `npm run build` y abrir `dist/index.html` en el navegad
 
 ## Cómo armar un protocolo
 
-1. En **Configuración del script**, indicá el ejecutable (`gmx`, `gmx_mpi` o una ruta), el directorio de trabajo y, si lo necesitás, `GMXLIB`. Las rutas relativas se resuelven en ese directorio.
-2. Agregá un **Módulo de protocolo** o un comando individual. Expandí los comandos individuales para preparar solo un TPR, generar una corrida a partir de un TPR que ya existe o insertar un paso puntual.
+1. En **Proyecto → Configuración del script**, indicá el ejecutable (`gmx`, `gmx_mpi` o una ruta), el directorio de trabajo y, si lo necesitás, `GMXLIB`. Las rutas relativas se resuelven en ese directorio.
+2. Usá las pestañas **Preparación**, **Simulación** y **Análisis** para agregar módulos al protocolo. El selector **Comando individual** permite preparar solo un TPR, agregar una corrida a partir de un TPR existente o insertar un paso puntual.
 3. Para cada entrada, escribí la ruta de un archivo existente o elegí una salida de un paso anterior. Revisá los enlaces si cambiás de rama. Guardá el JSON para recuperar la configuración.
-4. Revisá el Bash y descargá el alcance que necesitás. Ejecutalo en tu estación de trabajo con Bash.
+4. Revisá el Bash en el panel derecho y elegí el alcance en **Exportar**. Ejecutalo en tu estación de trabajo con Bash.
 
 | Módulo | Comandos | Archivos que podés enlazar |
 | --- | --- | --- |
