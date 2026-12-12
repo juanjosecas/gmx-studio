@@ -3,7 +3,8 @@ import { createRoot } from 'react-dom/client';
 import { compile } from './compiler.ts';
 import { getModule, modules } from './modules/index.ts';
 import type { Field } from './modules/types.ts';
-import { newProject, newStep, readProject, type Project, type Step } from './project.ts';
+import { applyInputTopology, newProject, newStep, readProject, type Project, type Step } from './project.ts';
+import { addProtocol, protocols, simulationExample, type ExportScope } from './protocol.ts';
 import './style.css';
 
 const storageKey = 'gromacs-script-studio-v1';
@@ -40,7 +41,7 @@ function StepField({ field, step, previous, update }: {
       .filter(([key, kind]) => kind === field.artifact && source.values[key].trim())
       .map(([key]) => ({
         id: source.id + ':' + key,
-        name: (index + 1) + '. ' + source.moduleId + ' · ' + (source.values[key] || 'Sin ruta'),
+        name: (index + 1) + '. ' + (source.block?.label ?? source.moduleId) + ' · ' + source.values[key],
       })));
   const linkId = link ? link.stepId + ':' + link.output : '';
   const value = step.values[field.key] ?? '';
@@ -64,9 +65,18 @@ function StepField({ field, step, previous, update }: {
       const [stepId, output] = event.target.value.split(':');
       if (stepId) links[field.key] = { stepId, output };
       else delete links[field.key];
-      update({ ...step, links });
+      const next = { ...step, links, values: { ...step.values } };
+      if (field.key === 'input') {
+        applyInputTopology(next, previous);
+        if (next.moduleId === 'grompp' && next.links.state) {
+          const source = previous.find(item => item.id === stepId);
+          if (source?.values.checkpointOut) next.links.state = { stepId, output: 'checkpointOut' };
+          else delete next.links.state;
+        }
+      }
+      update(next);
     }}>
-      <option value="">Ingresar ruta manual</option>
+      <option value="">Archivo existente</option>
       {link && !choices.some(choice => choice.id === linkId) && <option value={linkId}>Enlace sin resolver</option>}
       {choices.map(choice => <option key={choice.id} value={choice.id}>{choice.name}</option>)}
     </select>}
@@ -77,6 +87,7 @@ function StepField({ field, step, previous, update }: {
 function App() {
   const [project, setProject] = useState(initialProject);
   const [activeId, setActiveId] = useState(() => project.steps[0]?.id ?? '');
+  const [scope, setScope] = useState<ExportScope>('all');
   const [status, setStatus] = useState('');
   const [storageFailed, setStorageFailed] = useState(false);
   const importer = useRef<HTMLInputElement>(null);
@@ -84,9 +95,12 @@ function App() {
   const activeIndex = project.steps.findIndex(step => step.id === activeId);
   const active = project.steps[activeIndex];
   const module = active && getModule(active.moduleId);
-  const compiled = compile(project);
-  const activeIssues = compiled.issues.filter(issue => issue.stepId === activeId);
+  const full = compile(project);
+  const compiled = scope === 'all' ? full : compile(project, scope, activeId);
+  const filename = scope === 'all' ? 'protocolo.sh' : scope === 'module' ? 'modulo.sh' : 'rama.sh';
+  const activeIssues = (scope === 'all' ? full : compiled).issues.filter(issue => issue.stepId === activeId);
   const projectIssues = compiled.issues.filter(issue => !issue.stepId);
+  const blockedSteps = new Set(compiled.issues.flatMap(issue => issue.stepId && issue.stepId !== activeId ? [issue.stepId] : []));
 
   useEffect(() => {
     try {
@@ -99,6 +113,7 @@ function App() {
   const openProject = (next: Project) => {
     setProject(next);
     setActiveId(next.steps[0]?.id ?? '');
+    setScope('all');
   };
 
   async function importProject(event: ChangeEvent<HTMLInputElement>) {
@@ -120,6 +135,14 @@ function App() {
     setActiveId(step.id);
   }
 
+  function addBlock(protocolId: string) {
+    const protocol = protocols.find(item => item.id === protocolId);
+    if (!protocol) return;
+    const steps = addProtocol(project, protocol);
+    setProject({ ...project, steps: [...project.steps, ...steps] });
+    setActiveId(steps[0].id);
+  }
+
   function move(offset: number) {
     const steps = [...project.steps];
     [steps[activeIndex], steps[activeIndex + offset]] = [steps[activeIndex + offset], steps[activeIndex]];
@@ -130,6 +153,7 @@ function App() {
     const steps = project.steps.filter(step => step.id !== activeId);
     setProject({ ...project, steps });
     setActiveId(steps[Math.min(activeIndex, steps.length - 1)]?.id ?? '');
+    if (!steps.length) setScope('all');
   }
 
   async function copy() {
@@ -148,12 +172,12 @@ function App() {
     }
   }
 
-  function loadExample(example: 'solvation' | 'ions' | 'empty') {
-    const hasEdits = project.steps.length !== 1 || project.steps[0]?.moduleId !== 'pdb2gmx'
-      || project.steps.some(step => getModule(step.moduleId)!.fields.some(field => step.values[field.key] !== (field.initial ?? '')))
-      || project.executable !== 'gmx' || Boolean(project.directory || project.gmxlib);
+  function loadExample(example: 'solvation' | 'ions' | 'simulation' | 'empty') {
+    const hasSteps = project.steps.length > 0 && (project.steps.length > 1 || project.steps[0].moduleId !== 'pdb2gmx'
+      || project.steps.some(step => step.block || getModule(step.moduleId)!.fields.some(field => step.values[field.key] !== (field.initial ?? ''))));
+    const hasEdits = hasSteps || project.executable !== 'gmx' || Boolean(project.directory || project.gmxlib);
     if (hasEdits && !window.confirm('¿Reemplazar el flujo actual? Podés guardar el proyecto antes.')) return;
-    openProject(newProject(example));
+    openProject(example === 'simulation' ? simulationExample() : newProject(example));
     setStatus(example === 'empty' ? 'Proyecto nuevo.' : 'Ejemplo cargado con parámetros ilustrativos.');
   }
 
@@ -165,11 +189,12 @@ function App() {
         <label className="example-picker">
           <select aria-label="Cargar ejemplo" value="" onChange={event => {
             const option = event.target.value;
-            if (option === 'solvation' || option === 'ions') loadExample(option);
+            if (option === 'solvation' || option === 'ions' || option === 'simulation') loadExample(option);
           }}>
             <option value="" disabled>Cargar ejemplo</option>
             <option value="solvation">Proteína y caja solvatada</option>
             <option value="ions">Preparación con iones</option>
+            <option value="simulation">Preparación y simulación</option>
           </select>
         </label>
         <button onClick={() => importer.current?.click()}>Abrir proyecto</button>
@@ -181,22 +206,30 @@ function App() {
       <aside className="sidebar" aria-label="Flujo y catálogo">
         <section>
           <h2>Flujo <span className="count">{project.steps.length}</span></h2>
-          {project.steps.length === 0 && <p className="muted">Agregá un comando del catálogo.</p>}
+          {project.steps.length === 0 && <p className="muted">Agregá un módulo o comando.</p>}
           <ol className="steps">
             {project.steps.map((step, index) => <li key={step.id}>
+              {step.block && (project.steps[index - 1]?.block?.id !== step.block.id) && <div className="block-label">{step.block.label}</div>}
               <button className={'step ' + (activeId === step.id ? 'active' : '')} aria-current={activeId === step.id ? 'step' : undefined} onClick={() => setActiveId(step.id)}>
                 <span className="ordinal">{index + 1}</span>
                 <span><strong>{getModule(step.moduleId)?.title}</strong><code>{step.moduleId}</code></span>
-                {compiled.issues.some(issue => issue.stepId === step.id) && <span className="issue-dot" title="Revisar parámetros" aria-label="Revisar parámetros" />}
+                {full.issues.some(issue => issue.stepId === step.id) && <span className="issue-dot" title="Revisar parámetros" aria-label="Revisar parámetros" />}
               </button>
             </li>)}
           </ol>
         </section>
         <section className="catalog">
-          <h2>Agregar comando</h2>
+          <h2>Agregar al flujo</h2>
+          <select aria-label="Agregar módulo de protocolo" className="protocol-picker" value="" onChange={event => addBlock(event.target.value)}>
+            <option value="" disabled>Módulo de protocolo</option>
+            {protocols.map(protocol => <option key={protocol.id} value={protocol.id}>{protocol.title}</option>)}
+          </select>
+          <details className="command-list">
+          <summary>Comandos individuales</summary>
           {modules.map(module => <button key={module.id} onClick={() => add(module.id)}>
             <span>{module.title}<code>{module.id}</code></span><span className="plus" aria-hidden="true">+</span>
           </button>)}
+          </details>
         </section>
       </aside>
       <section className="editor" aria-label="Configuración del flujo">
@@ -216,7 +249,7 @@ function App() {
         </details>
         {active && module ? <article className="form-card">
           <header className="form-heading">
-            <div><code>gmx {module.id}</code><h2>{module.title}</h2></div>
+            <div><code>{module.imports ? 'Archivos de entrada' : 'gmx ' + module.id}</code><h2>{module.title}</h2>{active.block && <small>{active.block.label}</small>}</div>
             <div className="step-actions">
               <button className="icon" aria-label="Subir paso" title="Subir paso" disabled={activeIndex === 0} onClick={() => move(-1)}>↑</button>
               <button className="icon" aria-label="Bajar paso" title="Bajar paso" disabled={activeIndex === project.steps.length - 1} onClick={() => move(1)}>↓</button>
@@ -234,19 +267,29 @@ function App() {
       </section>
       <section className="output" aria-label="Vista previa y exportación">
         <div className="output-heading">
-          <div><h2>Script Bash</h2><span className="muted">preparar.sh</span></div>
+          <div><h2>Script Bash</h2><span className="muted">{filename}</span></div>
           <button disabled={!compiled.script} onClick={copy}>Copiar</button>
+        </div>
+        <div className="scope-picker">
+          <label htmlFor="scope">Exportar</label>
+          <select id="scope" value={scope} onChange={event => setScope(event.target.value as ExportScope)}>
+            <option value="all">Protocolo completo</option>
+            <option value="module" disabled={!active}>Módulo seleccionado</option>
+            <option value="branch" disabled={!active}>Módulo y dependencias</option>
+          </select>
         </div>
         <pre ref={preview} tabIndex={0} aria-label="Vista previa Bash">
           {compiled.preview.split('\n').map((line, index, lines) => <span className={line.startsWith('#') ? 'comment' : ''} key={index}>{line}{index < lines.length - 1 && '\n'}</span>)}
         </pre>
         <div className="output-bottom">
           {projectIssues.length > 0 && <ul className="errors">{projectIssues.map(issue => <li key={issue.message}>{issue.message}</li>)}</ul>}
+          {scope === 'module' && <p>Las entradas enlazadas a otros módulos tienen que existir al ejecutar este script.</p>}
+          {blockedSteps.size > 0 && <p>Revisá los pasos {project.steps.flatMap((step, index) => blockedSteps.has(step.id) ? [index + 1] : []).join(', ')}.</p>}
           <div className="export-row">
             <span className={compiled.script ? 'ready' : 'muted'}>{compiled.script ? 'Listo para exportar' : 'Revisá los parámetros del flujo'}</span>
-            <button className="primary" disabled={!compiled.script} onClick={() => { download('preparar.sh', compiled.script); setStatus('Script exportado.'); }}>Descargar .sh</button>
+            <button className="primary" disabled={!compiled.script} onClick={() => { download(filename, compiled.script); setStatus('Script exportado.'); }}>Descargar .sh</button>
           </div>
-          <p>Para correrlo en tu terminal, usá <code>bash preparar.sh</code>.</p>
+          <p>Para correrlo en tu terminal, usá <code>bash {filename}</code>.</p>
         </div>
       </section>
     </main>

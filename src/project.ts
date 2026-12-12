@@ -2,17 +2,25 @@ import { getModule } from './modules/index.ts';
 import type { CommandModule, Values } from './modules/types.ts';
 
 export type Link = { stepId: string; output: string };
-export type Step = { id: string; moduleId: string; values: Values; links: Record<string, Link> };
+export type Block = { id: string; label: string };
+export type Step = { block?: Block; id: string; moduleId: string; values: Values; links: Record<string, Link> };
 export type Project = { version: 1; executable: string; directory: string; gmxlib: string; steps: Step[] };
 
+export function newId(): string {
+  return globalThis.crypto.getRandomValues(new Uint32Array(4)).join('-');
+}
+
 export function newStep(module: CommandModule, steps: Step[] = []): Step {
-  // A relative URL or a file URL may not expose crypto.randomUUID().
   const step: Step = {
-    id: globalThis.crypto.getRandomValues(new Uint32Array(4)).join('-'),
+    id: newId(),
     moduleId: module.id,
     values: Object.fromEntries(module.fields.map(field => [field.key, field.initial ?? ''])),
     links: {},
   };
+  if (module.topologyCopy && (module.id === 'genion' || steps.some(previous =>
+    Object.entries(getModule(previous.moduleId)!.outputs).some(([key, kind]) => kind === 'topology' && previous.values[key].trim())))) {
+    step.values.topologyOut = module.id === 'solvate' ? 'solvated.top' : 'ionized.top';
+  }
   const existingOutputs = new Set(steps.flatMap(previous => Object.keys(getModule(previous.moduleId)!.outputs)
     .map(key => previous.values[key].trim()).filter(Boolean)));
   for (const key of Object.keys(module.outputs)) {
@@ -36,7 +44,34 @@ export function newStep(module: CommandModule, steps: Step[] = []): Step {
       }
     }
   }
+  applyInputTopology(step, steps);
   return step;
+}
+
+export function pairedTopology(source: Step, steps: readonly Step[]): Link | string | undefined {
+  const module = getModule(source.moduleId)!;
+  const output = Object.entries(module.outputs).find(([key, kind]) => kind === 'topology' && source.values[key].trim());
+  if (output) return { stepId: source.id, output: output[0] };
+  if (source.links.topology) return source.links.topology;
+  if (source.values.topology?.trim()) return source.values.topology;
+  if (['editconf', 'mdrun', 'convert-tpr'].includes(source.moduleId)) {
+    const previous = steps.find(step => step.id === source.links.input?.stepId);
+    if (previous) return pairedTopology(previous, steps.slice(0, steps.indexOf(previous)));
+  }
+}
+
+export function applyInputTopology(step: Step, steps: readonly Step[]): void {
+  if (!['solvate', 'grompp', 'genion'].includes(step.moduleId)) return;
+  const source = steps.find(previous => previous.id === step.links.input?.stepId);
+  if (!source) return;
+  const topology = pairedTopology(source, steps.slice(0, steps.indexOf(source)));
+  if (!topology) return;
+  if (typeof topology === 'string') {
+    step.values.topology = topology;
+    delete step.links.topology;
+  } else {
+    step.links.topology = { ...topology };
+  }
 }
 
 export function newProject(example: 'solvation' | 'ions' | 'empty' | 'initial' = 'initial'): Project {
@@ -69,6 +104,7 @@ export function readProject(input: string): Project {
   const { executable, directory, gmxlib } = data;
   if ([executable, directory, gmxlib].some(value => typeof value !== 'string')) return fail();
   const ids = new Set<string>();
+  const blocks = new Map<string, string>();
   const steps = data.steps.map((step: Step): Step => {
     if (!step || typeof step.id !== 'string' || !/^[a-z0-9-]+$/i.test(step.id) || ids.has(step.id)) return fail();
     const module = getModule(step.moduleId);
@@ -86,7 +122,15 @@ export function readProject(input: string): Project {
         links[field.key] = { stepId: link.stepId, output: link.output };
       }
     }
-    return { id: step.id, moduleId: module.id, values, links };
+    let block: Block | undefined;
+    if (step.block !== undefined) {
+      const { id, label } = step.block ?? {};
+      if (typeof id !== 'string' || !/^[a-z0-9-]+$/i.test(id) || typeof label !== 'string'
+        || !label.trim() || /[\x00-\x1f\x7f]/.test(label) || (blocks.has(id) && blocks.get(id) !== label)) return fail();
+      blocks.set(id, label);
+      block = { id, label };
+    }
+    return { id: step.id, moduleId: module.id, values, links, ...(block ? { block } : {}) };
   });
   return { version: 1, executable, directory, gmxlib, steps };
 }

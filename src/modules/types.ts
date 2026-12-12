@@ -1,4 +1,4 @@
-export type ArtifactKind = 'structure' | 'topology' | 'restraints' | 'runInput' | 'trajectory' | 'parameters';
+export type ArtifactKind = 'structure' | 'topology' | 'restraints' | 'runInput' | 'trajectory' | 'parameters' | 'checkpoint' | 'energy' | 'plot' | 'log';
 
 export type Field = {
   key: string;
@@ -24,6 +24,8 @@ export type CommandModule = {
   fields: readonly Field[];
   outputs: Readonly<Record<string, ArtifactKind>>;
   args: (values: Values) => string[];
+  imports?: boolean;
+  topologyCopy?: boolean;
   requiredFiles?: (values: Values) => string[];
   stdin?: (values: Values) => string[];
   validate?: (values: Values) => string[];

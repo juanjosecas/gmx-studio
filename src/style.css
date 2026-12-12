@@ -128,3 +128,18 @@ small { display: block; color: var(--muted); line-height: 1.4; }
   .output { grid-column: 1; }
   .fields { grid-template-columns: minmax(0, 1fr); }
 }
+.block-label { margin: 8px 0 4px; color: var(--accent); font-size: 11px; font-weight: 700; }
+.protocol-picker, .scope-picker select {
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--light);
+  color: inherit;
+  min-width: 0;
+  padding: 7px;
+  width: 100%;
+}
+.command-list { margin-top: 12px; }
+.command-list summary { cursor: pointer; font-size: 12px; }
+.scope-picker { display: flex; align-items: center; gap: 8px; padding: 0 16px 12px; font-size: 12px; }
+.output-bottom > p { margin: 0 0 9px; }
+.output-bottom > p:last-child { margin: 9px 0 0; }

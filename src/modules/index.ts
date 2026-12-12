@@ -8,7 +8,11 @@ import { genion } from './genion.ts';
 import { mdrun } from './mdrun.ts';
 import { trjconv } from './trjconv.ts';
 
-export const modules: readonly CommandModule[] = [pdb2gmx, editconf, solvate, grompp, genion, mdrun, trjconv];
+import { importSystem } from './import-system.ts';
+import { convertTpr } from './convert-tpr.ts';
+import { energy, rms, rmsf } from './analysis.ts';
+
+export const modules: readonly CommandModule[] = [importSystem, pdb2gmx, editconf, solvate, grompp, genion, mdrun, convertTpr, trjconv, rms, rmsf, energy];
 
 export function getModule(id: string): CommandModule | undefined {
   return modules.find(module => module.id === id);

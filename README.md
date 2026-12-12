@@ -1,39 +1,52 @@
 # GROMACS Script Studio
 
-Constructor local de scripts Bash para GROMACS. Levantá la interfaz con `npm run dev` o compilá el HTML autocontenido con `npm run build` y abrí `dist/index.html` en un navegador. Ese HTML funciona sin servidor ni conexión.
-
-1. En **Configuración del script**, indicá el ejecutable (`gmx`, `gmx_mpi` o una ruta) y, si hace falta, el directorio de trabajo y `GMXLIB`. Escribí rutas absolutas o relativas al directorio de trabajo. Bash recibe las rutas literalmente, incluidas las que contienen espacios.
-2. Agregá y ordená los pasos. Una entrada puede apuntar a la salida de un paso anterior o a una ruta que ya existe en tu equipo.
-3. Revisá el Bash y descargá el `.sh`. Guardá el proyecto como JSON para recuperar los parámetros y los enlaces.
-4. En tu estación de trabajo, cargá el entorno de GROMACS si corresponde. Desde el directorio del proyecto, ejecutá `bash /ruta/a/preparar.sh`. El script cambia al directorio de trabajo si se configuró uno.
-
-| Módulo | Operación |
-| --- | --- |
-| `pdb2gmx` | Genera GRO, TOP e ITP de restricciones. Permite indicar un campo de fuerza instalado o local por nombre corto, modelo de agua, reconstrucción de hidrógenos y elección interactiva de terminales. |
-| `editconf` | Convierte coordenadas a GRO y permite definir una caja periódica con una separación soluto–caja en nm. |
-| `solvate` | Agrega solvente a una estructura con caja. Si se indica un TOP con `-p`, modifica ese archivo durante la ejecución. |
-| `grompp` | Genera un TPR y registra el MDP procesado. Admite índice, coordenadas de referencia para restricciones y estado de continuación. |
-| `genion` | Neutraliza o agrega sal en mol/L y actualiza la topología. Puede recibir el grupo de solvente configurado o pedirlo al ejecutar. |
-| `mdrun` | Prepara el comando a partir de un TPR. Admite prefijo, continuación desde CPT, hilos OpenMP, interacciones no enlazadas en CPU/GPU y salida de trayectoria comprimida. |
-| `trjconv` | Convierte formatos, recorta en ps y permite centrar y tratar la periodicidad. Acepta selecciones de grupo o las solicita en terminal. |
-
-**Cargar ejemplo** incluye un flujo de solvatación con `protein.pdb`, `amber99sb-ildn`, `tip3p`, una caja dodecaédrica con 1 nm de separación y coordenadas `spc216.gro`. El segundo ejemplo añade `grompp` y `genion` para preparar un sistema neutralizado. Requiere que aportes un `ions.mdp` compatible con tu sistema. Sustituí los parámetros ilustrativos por los de tu proyecto.
-
-La interfaz valida parámetros básicos y enlaces. El navegador trabaja con rutas de texto, así que la existencia de archivos, el reconocimiento de residuos, la compatibilidad del campo de fuerza y la composición de la topología quedan a cargo de GROMACS y de la revisión del sistema. Para convertir coordenadas sin generar topología, usá `editconf` con **Conservar caja de entrada**. Para ligandos, polímeros y residuos modificados, `pdb2gmx` requiere definiciones compatibles con el campo de fuerza.
-
-## Desarrollo
-
-Desde el directorio que contiene `package.json`, con Node.js 24:
+Constructor local de protocolos y scripts Bash para GROMACS. Con Node.js 24, ejecutá:
 
 ```bash
 npm ci
-npm test
 npm run dev
+```
+
+También podés ejecutar `npm run build` y abrir `dist/index.html` en el navegador. El HTML generado funciona sin servidor ni conexión.
+
+## Cómo armar un protocolo
+
+1. En **Configuración del script**, indicá el ejecutable (`gmx`, `gmx_mpi` o una ruta), el directorio de trabajo y, si lo necesitás, `GMXLIB`. Las rutas relativas se resuelven en ese directorio.
+2. Agregá un **Módulo de protocolo** o un comando individual. Expandí los comandos individuales para preparar solo un TPR, generar una corrida a partir de un TPR que ya existe o insertar un paso puntual.
+3. Para cada entrada, escribí la ruta de un archivo existente o elegí una salida de un paso anterior. Revisá los enlaces si cambiás de rama. Guardá el JSON para recuperar la configuración.
+4. Revisá el Bash y descargá el alcance que necesitás. Ejecutalo en tu estación de trabajo con Bash.
+
+| Módulo | Comandos | Archivos que podés enlazar |
+| --- | --- | --- |
+| Parametrizar o importar | `pdb2gmx` o registrar archivos existentes | Coordenadas y TOP. La importación comprueba que ambos archivos existan al ejecutar el script. |
+| Caja y solvente | `editconf`, `solvate` | GRO con caja o solvatado y, al solvatar con copia, TOP actualizado. |
+| Iones | `grompp`, `genion` | TPR para iones y, tras insertarlos, GRO y TOP ionizados. |
+| Minimización, NVT, NPT y producción | `grompp`, `mdrun` | TPR, MDP procesado y archivos de corrida configurados. |
+| Continuación | `mdrun` o `convert-tpr` + `mdrun` | TPR extendido y archivos de corrida configurados. |
+| Procesado y análisis | `trjconv`, `rms`, `rmsf`, `energy` | Trayectoria procesada o archivos XVG. |
+
+| Exportación | Contenido |
+| --- | --- |
+| **Protocolo completo** | Ejecuta todos los pasos en el orden del proyecto. |
+| **Módulo seleccionado** | Ejecuta los comandos que pertenecen al módulo. Comprueba que las salidas enlazadas de otros módulos ya existan. |
+| **Módulo y dependencias** | Añade los productores de los archivos enlazados y sus dependencias transitivas. Las rutas manuales se tratan como entradas externas. |
+
+**Cargar ejemplo → Preparación y simulación** arma una cadena desde un PDB hasta producción. Usa nombres ilustrativos para el PDB y los MDP de iones, minimización, NVT, NPT y producción. Aportá esos archivos y revisá el campo de fuerza, las restricciones, la generación de velocidades y los parámetros de continuación para tu sistema.
+
+## Topologías, checkpoints y archivos derivados
+
+- Para importar un sistema parametrizado externamente, conservá el TOP junto a los ITP y demás archivos referenciados por `#include`. La interfaz no copia ni verifica esos archivos secundarios.
+- Para solvatar o agregar iones con una copia, ubicá el TOP de salida al lado del original. El Bash prepara GRO y TOP temporales y publica las salidas si GROMACS devuelve éxito. Las dos rutas finales deben estar libres. Los comandos individuales también permiten actualizar el TOP de entrada con `-p` si dejás vacía la ruta de la copia. Los proyectos previos conservan esa modalidad al abrirlos.
+- Al agregar NVT, NPT o producción, el módulo puede tomar el CPT de la etapa que produjo las coordenadas si esa etapa expone un CPT. Revisá el MDP. Estas plantillas preparan el estado con `grompp -t`. La reanudación de una misma corrida usa `mdrun -cpi`. Para anexar resultados de una corrida existente, conservá su prefijo, sus archivos y los nombres de salida configurados originalmente.
+- Si configurás una trayectoria comprimida en `mdrun`, el MDP tiene que habilitar su escritura. Verificá la correspondencia y el orden de los átomos entre cada trayectoria y su TPR, especialmente después de exportar un subconjunto con `trjconv`.
+
+## Desarrollo
+
+```bash
+npm test
 npm run build
 ```
 
-El build genera `dist/index.html`, autocontenido. Cada módulo define sus campos, salidas, validación específica y argumentos en `src/modules/`. Para incorporar otro comando, registrá el módulo en `src/modules/index.ts`. El compilador resuelve enlaces y serializa argumentos para Bash. La interfaz React usa el mismo catálogo para construir los formularios. Un ejecutor local futuro puede usar los argumentos estructurados del catálogo con el ejecutable y directorio del proyecto.
+Los formularios y argumentos viven en `src/modules/`. Las plantillas y la selección del alcance están en `src/protocol.ts`. El compilador en `src/compiler.ts` resuelve enlaces, valida rutas y genera el Bash. Las pruebas cubren la composición de módulos, el alcance de exportación y las salidas generadas en Bash con un ejecutable simulado.
 
-Referencias de arquitectura [PharmaToxAI Studio](https://github.com/juanjosecas/pharmatoxai-studio), [Molecular Studio](https://github.com/sersegmd/gromacs-gui) y [YAMACS](https://github.com/YAMACS-SML/YAMACS).
-
-Parámetros contrastados con GROMACS 2026.2 [pdb2gmx](https://manual.gromacs.org/2026.2/onlinehelp/gmx-pdb2gmx.html), [editconf](https://manual.gromacs.org/2026.2/onlinehelp/gmx-editconf.html) [solvate](https://manual.gromacs.org/2026.2/onlinehelp/gmx-solvate.html), [grompp](https://manual.gromacs.org/2026.2/onlinehelp/gmx-grompp.html), [genion](https://manual.gromacs.org/2026.2/onlinehelp/gmx-genion.html), [mdrun](https://manual.gromacs.org/2026.2/onlinehelp/gmx-mdrun.html) y [trjconv](https://manual.gromacs.org/2026.2/onlinehelp/gmx-trjconv.html).
+Documentación de GROMACS 2026.2 para [grompp](https://manual.gromacs.org/2026.2/onlinehelp/gmx-grompp.html), [solvate](https://manual.gromacs.org/2026.2/onlinehelp/gmx-solvate.html), [genion](https://manual.gromacs.org/2026.2/onlinehelp/gmx-genion.html), [continuación de simulaciones](https://manual.gromacs.org/2026.2/user-guide/managing-simulations.html), [convert-tpr](https://manual.gromacs.org/2026.2/onlinehelp/gmx-convert-tpr.html), [rms](https://manual.gromacs.org/2026.2/onlinehelp/gmx-rms.html), [rmsf](https://manual.gromacs.org/2026.2/onlinehelp/gmx-rmsf.html) y [energy](https://manual.gromacs.org/2026.2/onlinehelp/gmx-energy.html).

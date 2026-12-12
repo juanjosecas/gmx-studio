@@ -5,6 +5,7 @@ export const genion = {
   title: 'Agregar iones',
   description: 'Reemplazá moléculas de solvente por iones monoatómicos y actualizá el TOP.',
   fields: [
+    { key: 'topologyOut', label: 'TOP actualizado (copia)', extensions: ['top'], help: 'Indicá una ruta en la misma carpeta del TOP original para conservar las rutas de los #include. Si queda vacío, -p actualiza el TOP de entrada.' },
     { key: 'input', label: 'TPR del sistema solvatado', required: true, artifact: 'runInput', extensions: ['tpr'] },
     { key: 'topology', label: 'Topología a actualizar', required: true, artifact: 'topology', extensions: ['top'] },
     { key: 'index', label: 'Índice de grupos (opcional)', extensions: ['ndx'] },
@@ -15,9 +16,10 @@ export const genion = {
     { key: 'neutral', label: 'Neutralizar la carga neta (-neutral)', checkbox: true },
     { key: 'output', label: 'Coordenadas de salida', required: true, initial: 'ionized.gro', extensions: ['gro'] },
   ],
-  outputs: { output: 'structure' },
+  topologyCopy: true,
+  outputs: { topologyOut: 'topology', output: 'structure' },
   args: v => [
-    '-s', fileArg(v.input), '-p', fileArg(v.topology), '-o', fileArg(v.output),
+    '-s', fileArg(v.input), '-p', fileArg(v.topologyOut || v.topology), '-o', fileArg(v.output),
     '-pname', v.positive, '-nname', v.negative,
     ...(v.index ? ['-n', fileArg(v.index)] : []),
     ...(v.salt ? ['-conc', v.salt.replace(',', '.')] : []),

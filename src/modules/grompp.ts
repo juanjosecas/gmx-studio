@@ -12,7 +12,7 @@ export const grompp = {
     { key: 'topology', label: 'Topología', required: true, artifact: 'topology', extensions: ['top'], placeholder: 'topol.top' },
     { key: 'index', label: 'Índice (opcional)', extensions: ['ndx'] },
     { key: 'reference', label: 'Referencia para restricciones (opcional)', artifact: 'structure', autoLink: false, extensions: coordinates, help: 'Indicá -r si la topología usa restricciones de posición.' },
-    { key: 'state', label: 'Checkpoint o trayectoria de continuación (opcional)', extensions: ['cpt', 'trr'], help: 'Usa -t para leer el estado. Configurá la continuación también en el MDP.' },
+    { key: 'state', artifact: 'checkpoint', autoLink: false, label: 'Checkpoint o trayectoria de continuación (opcional)', extensions: ['cpt', 'trr'], help: 'Usa -t para leer el estado. Configurá la continuación también en el MDP.' },
     { key: 'output', label: 'TPR de salida', required: true, initial: 'topol.tpr', extensions: ['tpr'] },
     { key: 'mdout', label: 'MDP procesado de salida', required: true, initial: 'mdout.mdp', extensions: ['mdp'] },
   ],

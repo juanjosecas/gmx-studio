@@ -16,7 +16,7 @@ test('encadena el ejemplo y propaga cambios en las rutas de salida', () => {
   assert.deepEqual(result.issues, []);
   assert.match(result.script, /pdb2gmx .* -o 'preparación\/mi proteína.gro'/);
   assert.match(result.script, /editconf -f 'preparación\/mi proteína.gro' -o boxed.gro -bt dodecahedron -d 1\.25 -c/);
-  assert.match(result.script, /solvate -cp boxed.gro -cs spc216.gro -o solvated.gro -p topol.top/);
+  assert.match(result.script, /solvate -cp boxed.gro -cs spc216.gro -o "\$draft_gro" -p "\$draft_top"/);
   assert.equal(spawnSync('bash', ['-n'], { input: result.script }).status, 0);
 });
 
@@ -64,8 +64,8 @@ test('prepara iones con topología enlazada y preserva el grupo como dato de ent
   ions.values.salt = '0,15';
   const { script, issues } = compile(project);
   assert.deepEqual(issues, []);
-  assert.match(script, /grompp -f ions.mdp -c solvated.gro -p topol.top -o ions.tpr -po ions-mdout.mdp/);
-  assert.ok(script.includes("printf '%s\\n' SOL | gmx genion -s ions.tpr -p topol.top -o ionized.gro -pname NA -nname CL -conc 0.15 -neutral"));
+  assert.match(script, /grompp -f ions.mdp -c solvated.gro -p solvated.top -o ions.tpr -po ions-mdout.mdp/);
+  assert.ok(script.includes("printf '%s\\n' SOL | GMX_MAXBACKUP=-1 gmx genion -s ions.tpr -p \"$draft_top\" -o \"$draft_gro\" -pname NA -nname CL -conc 0.15 -neutral"));
   assert.equal(spawnSync('bash', ['-n'], { input: script }).status, 0);
   ions.values.salt = '-1';
   assert.equal(compile(project).script, '');
@@ -86,7 +86,7 @@ test('prepara la corrida y enlaza la trayectoria, con selección de dos grupos',
 
   const { script, issues } = compile(project);
   assert.deepEqual(issues, []);
-  assert.match(script, /grompp -f em.mdp -c ionized.gro -p topol.top -o em.tpr/);
+  assert.match(script, /grompp -f em.mdp -c ionized.gro -p ionized.top -o em.tpr/);
   assert.match(script, /gmx mdrun -s em.tpr -deffnm em -c final.gro -x em.xtc -cpi resume.cpt -ntomp 4 -nb gpu/);
   assert.match(script, /\[\[ -f resume.cpt \]\]/);
   assert.ok(script.includes("printf '%s\\n' Protein System | gmx trjconv -f em.xtc -s em.tpr -o processed.xtc -b 10 -e 100.5 -pbc mol -center"));
